@@ -30,13 +30,14 @@ function viewEditor(p) {
     const note = coach
       ? `<label class="field"><span class="lbl">Poznámka pro klienta</span><input id="pf-note-${k}" data-pf="note" data-k="${k}" maxlength="200" value="${esc(it.note || '')}"${dis}></label>`
       : (it.note ? `<div class="card" style="padding:10px;font-size:14px"><b>Trenér:</b> ${esc(it.note)}</div>` : '');
-    return `<div class="card stack"><div class="ex"><div class="grow"><h3>${esc(e.n)}</h3><div class="mach">Stroj: <b>${esc(e.m)}</b></div><div class="mach">${esc(e.mu)}</div></div>
+    const t = xtype(it.x), wl = { bw: '+kg', as: 'Asist. kg', cd: 'Váha', bd: 'Váha' }[t] || 'Váha kg', rl = { tm: 'Sekundy', cd: 'Minuty', ds: 'Metry' }[t] || 'Opak.';
+    return `<div class="card stack"><div class="ex"><div class="grow"><h3><button class="xname" data-act="howto" data-x="${it.x}">${esc(e.n)}</button></h3><div class="mach">Stroj: <b>${esc(e.m)}</b></div><div class="mach">${esc(e.mu)}</div>${benchHtml(it.x, true)}</div>
       <div class="row" style="flex-wrap:nowrap"><button class="btn sm ghost" aria-label="Nahoru" data-act="mvup" data-k="${k}"${k === 0 || dis ? ' disabled' : ''}>↑</button><button class="btn sm ghost" aria-label="Dolů" data-act="mvdn" data-k="${k}"${k === d.ex.length - 1 || dis ? ' disabled' : ''}>↓</button><button class="btn sm ghost bad" aria-label="Odebrat" data-act="rmex" data-k="${k}"${dis}>✕</button></div></div>
       ${flag}${next}
       ${k < d.ex.length - 1 ? `<div class="row">${it.ss ? '<span class="tag">Supersérie s dalším cvikem</span>' : ''}<button class="btn sm ghost" data-act="ss" data-k="${k}"${dis}>${it.ss ? 'Rozpojit' : 'Spojit s dalším do supersérie'}</button></div>` : ''}
       <div class="grid2" style="grid-template-columns:repeat(4,minmax(0,1fr))">
-        ${[['s', 'Série', it.s, 'numeric'], ['r', 'Opak.', it.r, 'text'], ['rest', 'Pauza s', it.rest, 'numeric'], ['w', 'Váha kg', it.w || '', 'decimal']].map(([f, l, v, m]) =>
-          `<label class="field"><span class="lbl">${l}</span><input inputmode="${m}" data-pf="${f}" data-k="${k}" value="${esc(v)}" id="pf-${f}-${k}"${dis}></label>`).join('')}
+        ${[['s', 'Série', it.s, 'numeric'], ['r', rl, it.r, 'text'], ['rest', 'Pauza s', it.rest, 'numeric'], ['w', wl, it.w || '', 'decimal']].map(([f, l, v, m]) =>
+          `<label class="field"><span class="lbl">${l}</span><input inputmode="${m}" data-pf="${f}" data-k="${k}" value="${esc(v)}" id="pf-${f}-${k}"${dis || (f === 'w' && (t === 'cd' || t === 'bd') ? ' disabled placeholder="–"' : '')}></label>`).join('')}
       </div>${note}</div>`;
   }).join('');
   const bottom = coach

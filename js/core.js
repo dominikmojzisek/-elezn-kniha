@@ -34,7 +34,7 @@ function applyData(d) {
   if (!S.settings.home || typeof S.settings.home !== 'object') S.settings.home = {};
   if (!Array.isArray(S.settings.customEx)) S.settings.customEx = [];
   if (!Array.isArray(S.settings.gyms)) S.settings.gyms = [];
-  S.settings.gyms.forEach(g => { if (!g.eq || typeof g.eq !== 'object') g.eq = {}; });
+  S.settings.gyms.forEach(g => { if (!g.eq || typeof g.eq !== 'object') g.eq = {}; if (Object.keys(g.eq).length) EQ_ADDED.forEach(t => { if (!(t in g.eq)) g.eq[t] = false; }); });
   syncCustom();
   S.sess = d.sess || null;
 }
@@ -99,10 +99,12 @@ function generatePlan(splitId, goalId, level, opts = {}) {
   const place = sp.place === 'home' ? 'home' : (opts.place && opts.place !== 'home' && validPlace(opts.place) ? opts.place : 'gym');
   const specDays = sp.days.map(d => ({ t: d.t, ex: d.ex.slice() }));
   /* běžecký pás: rozcvička před, doběh po tréninku, nebo samostatný den */
-  if (opts.cardio && opts.cardio !== 'none' && isAvail(exOf('walkinc'), place)) {
-    if (opts.cardio === 'warm') specDays.forEach(d => d.ex.unshift('treadwarm'));
-    else if (opts.cardio === 'fin') specDays.forEach(d => d.ex.push('walkinc'));
-    else if (opts.cardio === 'day') specDays.push({ t: 'Kondice na pásu', ex: ['treadwarm', 'runeasy|runint', 'walkinc'] });
+  const CARDIO = ['walkinc', 'bike', 'rower', 'ellip', 'airbike', 'stair'];
+  if (opts.cardio && opts.cardio !== 'none' && CARDIO.some(x => isAvail(exOf(x), place))) {
+    const tread = isAvail(exOf('walkinc'), place);
+    if (opts.cardio === 'warm') specDays.forEach(d => d.ex.unshift('treadwarm|bike|rower|ellip|airbike'));
+    else if (opts.cardio === 'fin') specDays.forEach(d => d.ex.push('walkinc|stair|bike|ellip|rower|airbike'));
+    else if (opts.cardio === 'day') specDays.push({ t: tread ? 'Kondice na pásu' : 'Kondice', ex: ['treadwarm|bike|ellip|rower|airbike', 'runeasy|runint|rower|rowint|bike|airint|ellip', 'walkinc|stair|bike|ellip'] });
   }
   const days = specDays.map(d => {
     const used = new Set(), out = [];
@@ -174,9 +176,14 @@ function wStep(xid, w) {
 }
 const planRepsOf = xid => { for (const p of S.plans) for (const d of p.days) for (const i of d.ex) if (i.x === xid) return i.r; return exOf(xid).r; };
 function suggest(xid, planR, planW, place) {
-  const e = exOf(xid); if (e.c === 'kondice') return null;
+  const e = exOf(xid), xt = xtype(xid);
   place = place || placeOfEx(xid);
   const rg = parseReps(planR || e.r), u = rg.unit ? ' ' + rg.unit : '', h = exHistory(xid, 3);
+  /* kardio: jen připomenutí minula, tempo a délku si řídíš sám */
+  if (xt === 'cd') {
+    if (!h.length) return null;
+    return { w: 0, r: rg.lo, kind: 'info', last: 'Minule ' + h[0].sets.map(z => fmtSet(xid, z)).join(', '), text: `Podle plánu ${planR || e.r}. Zkus o kousek delší úsek nebo vyšší tempo.` };
+  }
   if (!h.length) {
     if (planW > 0) return { w: planW, r: rg.lo, kind: 'start', last: '', text: `Začni s ${fmtKg(planW)} kg podle plánu.` };
     return { w: 0, r: rg.lo, kind: 'start', last: '', text: rg.unit ? `První trénink, cíl ${rg.lo}${u}.` : `První trénink: zvol zátěž, se kterou dáš ${rg.lo} opakování a dvě by ještě zbyla.` };
@@ -185,8 +192,31 @@ function suggest(xid, planR, planW, place) {
   const work = (x, w) => x.sets.filter(z => (z.w || 0) === w);
   const w = top(h[0]), reps = work(h[0], w).map(z => z.r), minR = Math.min(...reps), feel = h[0].feel;
   const last = `Minule ${w ? fmtKg(w) + ' kg × ' : ''}${reps.join(', ')}${u}`;
+  if (xt === 'bd') {
+    const band = (h[0].sets.find(z => z.b) || {}).b;
+    const lastB = `Minule ${h[0].sets.map(z => fmtSet(xid, z)).join(', ')}`;
+    if (minR >= rg.hi) return { w: 0, r: rg.lo, kind: 'up', last: lastB, text: `Horní hranici ${rg.hi} máš ve všech sériích${band ? ' s gumou ' + band : ''}. Vezmi silnější gumu.` };
+    const tb = Math.min(rg.hi, Math.max(rg.lo, minR + 1));
+    return { w: 0, r: tb, kind: 'reps', last: lastB, text: `Cíl ${tb} opakování${band ? ' s gumou ' + band : ''}.` };
+  }
+  /* asistovaný stroj: méně asistence = víc práce. Při splnění rozsahu se asistence ubere. */
+  if (xt === 'as' && w > 0) {
+    const last2 = `Minule asistence ${fmtKg(w)} kg × ${reps.join(', ')}`;
+    if (minR >= rg.hi) {
+      const st = gearOf(place).mach || wStep(xid, w), less = Math.max(0, roundTo(w - st, 0.25));
+      return less > 0
+        ? { w: less, r: rg.lo, kind: 'less', last: last2, delta: less - w, text: `Horní hranici ${rg.hi} máš. Uber asistenci na ${fmtKg(less)} kg.` }
+        : { w: 0, r: rg.lo, kind: 'less', last: last2, delta: -w, text: 'Zvládáš skoro bez pomoci. Zkus cvik bez asistence.' };
+    }
+    if (reps.filter(v => v < rg.lo).length * 2 >= reps.length) {
+      const more = roundTo(w + (gearOf(place).mach || wStep(xid, w)), 0.25);
+      return { w: more, r: rg.lo, kind: 'hold', last: last2, delta: more - w, text: `Bylo to těžké. Přidej asistenci na ${fmtKg(more)} kg a dostaň se na ${rg.lo} opakování.` };
+    }
+    const ta = Math.min(rg.hi, Math.max(rg.lo, minR + 1));
+    return { w, r: ta, kind: 'reps', last: last2, delta: 0, text: `Nech asistenci ${fmtKg(w)} kg a přidej opakování, cíl ${ta}.` };
+  }
   if (w === 0) {
-    if (minR >= rg.hi) return { w: 0, r: rg.hi, kind: 'up', last, text: `Horní hranici ${rg.hi}${u} máš ve všech sériích. Přidej zátěž nebo zvol těžší variantu.` };
+    if (minR >= rg.hi) return { w: 0, r: rg.hi, kind: 'up', last, text: `Horní hranici ${rg.hi}${u} máš ve všech sériích. ${xt === 'bw' ? 'Přidej zátěž (opasek, batoh) nebo zvol těžší variantu.' : 'Přidej zátěž nebo zvol těžší variantu.'}` };
     const t = Math.min(rg.hi, Math.max(rg.lo, minR + (rg.unit === 's' ? 5 : 1)));
     return { w: 0, r: t, kind: 'reps', last, text: `Cíl ${t}${u} v každé sérii.` };
   }
@@ -217,8 +247,13 @@ function sessItem(x, r, rest, n, planW, chg, note, o = {}) {
   const sg = suggest(x, r, planW, o.place), coachW = chg && planW > 0;
   const w0 = coachW ? planW : (sg ? sg.w : (lastWeight(x) || planW || 0));
   const r0 = sg && !coachW ? sg.r : repsLow(r);
+  const t = xtype(x), band = t === 'bd' ? lastBand(x) : '';
   return { x, rest, plan: r, ss: !!o.ss, chg: chg || '', note: note || '', sug: sg ? (coachW ? `Váha ${fmtKg(planW)} kg podle trenéra.` : sg.text) : '', last: sg ? sg.last : '',
-    sets: Array.from({ length: n }, () => ({ w: w0, r: r0, ok: false })) };
+    sets: Array.from({ length: n }, () => Object.assign({ w: t === 'bd' || t === 'cd' ? 0 : w0, r: r0, ok: false }, band ? { b: band } : {})) };
+}
+function lastBand(x) {
+  for (const l of S.logs) for (const it of l.items) if (it.x === x) { const z = it.sets.find(s => s.b); if (z) return z.b; }
+  return '';
 }
 
 /* ===== Trénink (živá relace) ===== */
@@ -231,6 +266,7 @@ function startSession(planId, dayIdx) {
     items: d.ex.map(it => sessItem(it.x, it.r, it.rest, it.s, it.w || 0, it.chg ? it.chg.text : '', it.note, { place: p.place || 'gym', ss: it.ss }))
   };
   d.ex.forEach(i => { i.chg = null; });
+  prefetchImgs(d.ex.map(i => i.x));
   ui.tab = 'home'; persist(); flushNow(); render(); startTick(); holdScreen();
 }
 /* Displej zůstane při tréninku zapnutý (Screen Wake Lock). Na starších iOS verzích v aplikaci z plochy nemusí fungovat. */
@@ -260,7 +296,7 @@ function startTick() {
 }
 function finishSession(feel, note) {
   const s = S.sess; if (!s) return;
-  const items = s.items.map(it => ({ x: it.x, sets: it.sets.filter(z => z.ok).map(z => Object.assign({ w: +z.w || 0, r: +z.r || 0, ok: true }, z.pr ? { pr: true } : {})) })).filter(it => it.sets.length);
+  const items = s.items.map(it => Object.assign({ x: it.x, sets: it.sets.filter(z => z.ok).map(z => Object.assign({ w: +z.w || 0, r: +z.r || 0, ok: true }, z.pr ? { pr: true } : {}, z.d > 0 ? { d: +z.d } : {}, z.b ? { b: z.b } : {}, z.n ? { n: z.n } : {})) }, it.mn ? { n: it.mn } : {})).filter(it => it.sets.length);
   if (!items.length) { S.sess = null; releaseScreen(); persist(); render(); toast('Trénink zahozen, nic nebylo odcvičeno'); return; }
   S.logs.unshift({ id: uid(), date: s.start, dur: Math.round((Date.now() - s.start) / 1000), planId: s.planId, planName: s.planName, dayT: s.dayT, items, feel: feel || 0, note: note || '' });
   S.sess = null; releaseScreen(); clearInterval(tick); persist(); flushNow(); applyRemotePlans(); ui.tab = 'hist'; render();

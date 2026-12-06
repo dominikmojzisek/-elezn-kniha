@@ -99,23 +99,23 @@ const FEEL = { 1: 'Lehké', 2: 'V pohodě', 3: 'Tak akorát', 4: 'Těžké', 5: 
 function prEvents() {
   const best = {}, out = [];
   S.logs.slice().sort((a, b) => a.date - b.date).forEach(l => l.items.forEach(it => {
-    const top = it.sets.reduce((a, s) => (s.w || 0) > (a.w || 0) ? s : a, { w: 0 });
-    if (!(top.w > 0)) return;
-    if (best[it.x] != null && top.w > best[it.x]) out.push({ t: l.date, x: it.x, w: top.w, r: top.r, d: Math.round((top.w - best[it.x]) * 100) / 100 });
-    if (best[it.x] == null || top.w > best[it.x]) best[it.x] = top.w;
+    const top = it.sets.reduce((a, s) => prVal(it.x, s) > prVal(it.x, a) ? s : a, { w: 0, r: 0 }), v = prVal(it.x, top);
+    if (!(v > 0)) return;
+    if (best[it.x] != null && v > best[it.x]) out.push({ t: l.date, x: it.x, s: top, v, d: Math.round((v - best[it.x]) * 100) / 100 });
+    if (best[it.x] == null || v > best[it.x]) best[it.x] = v;
   }));
   return out.reverse();
 }
 function prHtml() {
   const ev = prEvents().slice(0, 8);
   if (!ev.length) return '';
-  return `<h2>Osobní rekordy</h2><div class="stack">${ev.map(e => `<button class="pickitem" data-act="histpick" data-x="${e.x}"><span><b>${esc(exOf(e.x).n)}</b><em>${fmtShort(e.t)} · ${fmtKg(e.w)} kg × ${e.r}</em></span><span class="tag">+${fmtKg(e.d)} kg</span></button>`).join('')}</div>`;
+  return `<h2>Osobní rekordy</h2><div class="stack">${ev.map(e => `<button class="pickitem" data-act="histpick" data-x="${e.x}"><span><b>${esc(exOf(e.x).n)}</b><em>${fmtShort(e.t)} · ${esc(fmtSet(e.x, e.s))}</em></span><span class="tag">+${fmtKg(e.d)} ${prUnit(e.x)}</span></button>`).join('')}</div>`;
 }
 /* rekord přímo v tréninku: vyšší váha než kdykoli dřív i než v jiné hotové sérii tohoto tréninku */
 function isPr(it, z) {
-  const prev = bestOf(it.x).w;
-  if (!(prev > 0) || !(z.w > prev)) return false;
-  return !it.sets.some(o => o !== z && o.ok && (o.w || 0) >= z.w);
+  const prev = bestVal(it.x), v = prVal(it.x, z);
+  if (!(prev > 0) || !(v > prev)) return false;
+  return !it.sets.some(o => o !== z && o.ok && prVal(it.x, o) >= v);
 }
 
 /* ---------- Týdenní přehled podle partií ---------- */
@@ -150,7 +150,7 @@ function syncCustom() {
   Object.keys(EXMAP).forEach(k => { if (EXMAP[k].custom) { delete EXMAP[k]; delete HOME_OF[k]; delete EQ_OF[k]; } });
   ((S.settings && S.settings.customEx) || []).forEach(c => {
     if (!c || !c.id || !c.n) return;
-    const e = { id: c.id, c: CATMAP[c.c] ? c.c : 'stred', n: c.n, m: c.m || 'Vlastní', mu: c.mu || '', s: +c.s || 3, r: c.r || '8-12', rest: +c.rest || 60, lvl: 1, tip: c.tip || '', custom: true, gym: c.where !== 'home' };
+    const e = { id: c.id, c: CATMAP[c.c] ? c.c : 'stred', n: c.n, m: c.m || 'Vlastní', mu: c.mu || '', s: +c.s || 3, r: c.r || '8-12', rest: +c.rest || 60, lvl: 1, tip: c.tip || '', custom: true, gym: c.where !== 'home', t: XT[c.t] ? c.t : 'wr' };
     EXMAP[e.id] = e; EQ_OF[e.id] = [];
     if (c.where !== 'gym') HOME_OF[e.id] = [];
     if (!c.del) EX.push(e);
@@ -165,6 +165,7 @@ function customDialog(id) {
     ${inp('m', 'Stroj nebo vybavení', c.m, 'maxlength="60" placeholder="např. jednoručky, kladka"')}
     ${inp('mu', 'Zapojené svaly', c.mu, 'maxlength="80"')}
     <div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))">${inp('s', 'Série', c.s, 'inputmode="numeric"')}${inp('r', 'Opak.', c.r, 'maxlength="14"')}${inp('rest', 'Pauza s', c.rest, 'inputmode="numeric"')}</div>
+    ${sel('cx-t', { l: 'Jak se zapisuje', o: Object.keys(XT).map(k => [k, XT[k].n]), v: c.t || 'wr' })}
     ${sel('cx-where', { l: 'Kde ho cvičíš', o: [['both', 'V posilovnách i doma'], ['gym', 'Jen v posilovnách'], ['home', 'Jen doma']], v: c.where || 'both' })}
     ${inp('tip', 'Poznámka k provedení', c.tip, 'maxlength="160"')}
     <div class="row"><button class="btn pri grow" data-act="cxsave" data-x="${id || ''}">Uložit cvik</button><button class="btn" data-act="close">Zrušit</button></div>`);
@@ -219,11 +220,11 @@ function gymsDialog() {
       <label class="field"><span class="lbl">Název</span><input id="gn-new" maxlength="50" placeholder="např. Fitko u práce" autocomplete="off"></label>
       ${sel('gn-src', { l: 'Začít s vybavením', o: src, v: 'all' })}
       <button class="btn pri" data-act="gymadd">Přidat a nastavit stroje</button></div>
-    ${hasValt() ? '' : `<div class="card stack" style="padding:12px"><b>Hotová předvolba</b><p class="muted" style="margin:0;font-size:14px">VALT Bučovice: jednoručky, osa a kotouče, kettlebelly, stojan, lavice, kladková věž s hrazdou, leg press, předkopávání, horní kladka, běžecký pás, TRX a gumy.</p><button class="btn" data-act="gymvalt">Přidat posilovnu VALT</button></div>`}
+    ${hasValt() ? '' : `<div class="card stack" style="padding:12px"><b>Hotová předvolba</b><p class="muted" style="margin:0;font-size:14px">VALT Bučovice: jednoručky, osa a kotouče, kettlebelly, stojan, lavice, kladková věž s hrazdou, leg press, předkopávání, horní kladka, běžecký pás, air bike, TRX a gumy.</p><button class="btn" data-act="gymvalt">Přidat posilovnu VALT</button></div>`}
     <button class="btn" data-act="close">Hotovo</button>`);
 }
 /* Předvolba: VALT Bučovice (privatnifitness.cz), vybavení podle fotek a textu webu. Nepotvrzené stroje jsou odškrtnuté. */
-const VALT_ON = ['db', 'bb', 'kb', 'rack', 'bench', 'cable', 'pullbar', 'legpress', 'legext', 'latpd', 'tread', 'trx', 'bands'];
+const VALT_ON = ['db', 'bb', 'kb', 'rack', 'bench', 'cable', 'pullbar', 'legpress', 'legext', 'latpd', 'tread', 'abike', 'trx', 'bands'];
 const valtEq = () => { const eq = {}; EQLIST.forEach(g => g.items.forEach(([t]) => { eq[t] = VALT_ON.includes(t); })); return eq; };
 const hasValt = () => gymList().some(g => /^valt\b/i.test(g.name));
 const EQ_FREE = ['db', 'bb', 'kb', 'trx', 'sled', 'med', 'box', 'bands', 'glute'];
@@ -278,7 +279,7 @@ const EXTRA_ACTIONS = {
     let c = list.find(x => x.id === el.dataset.x);
     if (!c) { c = { id: 'c_' + uid() }; list.push(c); }
     Object.assign(c, { n: v('n').slice(0, 60), c: v('c'), m: v('m').slice(0, 60), mu: v('mu').slice(0, 80), s: Math.min(10, Math.max(1, parseInt(v('s')) || 3)), r: v('r').slice(0, 14) || '8-12',
-      rest: Math.min(600, Math.max(0, parseInt(v('rest')) || 60)), where: v('where') || 'both', tip: v('tip').slice(0, 160), del: false });
+      rest: Math.min(600, Math.max(0, parseInt(v('rest')) || 60)), where: v('where') || 'both', t: XT[v('t')] ? v('t') : 'wr', tip: v('tip').slice(0, 160), del: false });
     syncCustom(); closeDlg(); persist(); render(); toast('Cvik uložen');
   },
   cxdel: el => askDlg('Smazat vlastní cvik? V deníku a plánech jeho název zůstane.', 'docxdel', `data-x="${el.dataset.x}"`),

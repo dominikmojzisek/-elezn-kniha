@@ -8,12 +8,12 @@ function libList() {
   const items = libItems();
   if (!items.length) return '<div class="card muted">Nic nenalezeno. Zkus jiné slovo nebo jinou kategorii.</div>';
   return items.map(e => {
-    const b = bestOf(e.id);
-    return `<div class="card stack"><div class="ex"><div class="grow"><h3>${esc(e.n)}</h3><div class="mach">Stroj: <b>${esc(e.m)}</b></div></div>${e.custom ? '<span class="tag" style="background:var(--surface2);color:var(--muted)">vlastní</span>' : ''}<span class="tag">${esc(CATMAP[e.c])}</span></div>
-      <div class="muted" style="font-size:14px">${esc(e.mu)}</div>
-      <div class="num" style="font-size:14px">Doporučeno ${e.s} × ${esc(e.r)} · pauza ${e.rest} s${b.w ? ' · rekord ' + b.w + ' kg' : ''}</div>
+    const b = bestVal(e.id), t = xtype(e.id), img = imgOf(e.id);
+    return `<div class="card stack"><div class="ex"><div class="exh">${img ? `<button class="thumb" data-act="howto" data-x="${e.id}" aria-label="Jak na to: ${esc(e.n)}"><img src="${img}" alt="" loading="lazy" crossorigin="anonymous" onerror="this.parentNode.style.display='none'"></button>` : ''}<div class="grow"><h3><button class="xname" data-act="howto" data-x="${e.id}">${esc(e.n)}</button></h3><div class="mach">Stroj: <b>${esc(e.m)}</b></div></div></div><div class="stack" style="gap:4px;justify-items:end">${e.custom ? '<span class="tag" style="background:var(--surface2);color:var(--muted)">vlastní</span>' : ''}<span class="tag">${esc(CATMAP[e.c])}</span>${XT[t].tag ? `<span class="tag" style="background:var(--surface2);color:var(--muted)">${XT[t].tag}</span>` : ''}</div></div>
+      <div class="muted" style="font-size:14px">${esc(e.mu)}</div>${benchHtml(e.id, true)}
+      <div class="num" style="font-size:14px">Doporučeno ${e.s} × ${esc(e.r)} · pauza ${e.rest} s${b ? ' · rekord ' + fmtKg(b) + ' ' + prUnit(e.id) : ''}</div>
       <div class="muted" style="font-size:14px">${esc(e.tip)}</div>
-      <div class="row"><button class="btn sm" data-act="toplan" data-x="${e.id}">Přidat do plánu</button>${e.custom ? `<button class="btn sm ghost" data-act="cxedit" data-x="${e.id}">Upravit</button><button class="btn sm ghost bad" data-act="cxdel" data-x="${e.id}">Smazat</button>` : ''}${isAvail(e) ? '' : '<span class="tag" style="background:var(--surface2);color:var(--muted)">' + (curPlace() === 'home' && !HOME_OF[e.id] ? 'Jen v posilovně' : 'Chybí vybavení') + '</span>'}</div></div>`;
+      <div class="row"><button class="btn sm" data-act="toplan" data-x="${e.id}">Přidat do plánu</button><button class="btn sm ghost" data-act="howto" data-x="${e.id}">Jak na to</button>${e.custom ? `<button class="btn sm ghost" data-act="cxedit" data-x="${e.id}">Upravit</button><button class="btn sm ghost bad" data-act="cxdel" data-x="${e.id}">Smazat</button>` : ''}${isAvail(e) ? '' : '<span class="tag" style="background:var(--surface2);color:var(--muted)">' + (curPlace() === 'home' && !HOME_OF[e.id] ? 'Jen v posilovně' : 'Chybí vybavení') + '</span>'}</div></div>`;
   }).join('');
 }
 function viewLib() {
@@ -30,7 +30,22 @@ function viewLib() {
 }
 
 /* ===== Deník a vývoj zátěže ===== */
-const METRICS = { w: ['Nejvyšší váha', 'kg'], e1: ['Odhad maxima', 'kg'], vol: ['Objem', 'kg'], reps: ['Opakování', ''] };
+/* veličiny grafu: [název, jednotka, výpočet z hotových sérií jednoho tréninku, menší = lepší] */
+const mx = a => a.length ? Math.max(...a) : 0, sum = a => a.reduce((x, y) => x + y, 0);
+const METRICS = {
+  w: ['Nejvyšší váha', 'kg', ss => mx(ss.map(s => s.w || 0))],
+  e1: ['Odhad maxima', 'kg', ss => mx(ss.map(s => e1rm(s.w || 0, s.r || 0)))],
+  vol: ['Objem', 'kg', ss => sum(ss.map(s => (s.w || 0) * (s.r || 0)))],
+  reps: ['Opakování', '', ss => mx(ss.map(s => s.r || 0))],
+  asw: ['Asistence', 'kg', ss => { const v = ss.map(s => s.w || 0).filter(x => x > 0); return v.length ? Math.min(...v) : 0; }, true],
+  sec: ['Nejdelší výdrž', 's', ss => mx(ss.map(s => s.r || 0))],
+  min: ['Minuty', 'min', ss => sum(ss.map(s => s.r || 0))],
+  km: ['Kilometry', 'km', ss => sum(ss.map(s => s.d || 0))],
+  dist: ['Vzdálenost', 'm', ss => mx(ss.map(s => s.r || 0))]
+};
+const METRICS_OF = { wr: ['w', 'e1', 'vol', 'reps'], bw: ['reps', 'w', 'vol'], as: ['asw', 'reps'], tm: ['sec', 'w'], cd: ['min', 'km'], ds: ['w', 'dist'], bd: ['reps'] };
+/* veličiny, pro které má cvik aspoň jeden záznam */
+const metricsFor = x => METRICS_OF[xtype(x)].filter(m => progressSeries(x, m).length);
 function loggedExercises() {
   const set = new Set(); S.logs.forEach(l => l.items.forEach(it => set.add(it.x)));
   return [...set].sort((a, b) => exOf(a).n.localeCompare(exOf(b).n, 'cs'));
@@ -40,10 +55,7 @@ function progressSeries(xid, metric = 'w') {
   const pts = [];
   for (const l of S.logs) for (const it of l.items) if (it.x === xid) {
     const sets = it.sets.filter(s => s.ok !== false);
-    const v = metric === 'e1' ? Math.max(0, ...sets.map(s => e1rm(s.w || 0, s.r || 0)))
-      : metric === 'vol' ? sets.reduce((a, s) => a + (s.w || 0) * (s.r || 0), 0)
-      : metric === 'reps' ? Math.max(0, ...sets.map(s => s.r || 0))
-      : Math.max(0, ...sets.map(s => s.w || 0));
+    const v = (METRICS[metric] || METRICS.w)[2](sets);
     if (v > 0) pts.push({ t: l.date, w: Math.round(v * 10) / 10 });
   }
   return pts.sort((a, b) => a.t - b.t);
@@ -75,13 +87,13 @@ function chartSvg(pts, unit = 'kg', label = 'Nejvyšší váha') {
 const signed = (v, u) => (v > 0 ? '+' : v < 0 ? '−' : '±') + fmtKg(Math.abs(v)) + (u ? ' ' + u : '');
 /* karta jednoho cviku: přepínač veličiny, čísla, graf a doporučení na příště */
 function loadCard(xid) {
-  const body = !progressSeries(xid, 'w').length;                       // cvik bez závaží se sleduje podle opakování
-  const m = body ? 'reps' : (METRICS[ui.metric] ? ui.metric : 'w');
+  const ms = metricsFor(xid), list = ms.length ? ms : METRICS_OF[xtype(xid)].slice(0, 1);
+  const m = list.includes(ui.metric) ? ui.metric : list[0], low = !!METRICS[m][3];
   const pts = progressSeries(xid, m), unit = METRICS[m][1];
-  const chips = body ? '' : `<div class="chips" role="group" aria-label="Co graf ukazuje">${['w', 'e1', 'vol', 'reps'].map(k => `<button class="chip" aria-pressed="${k === m}" data-act="metric" data-v="${k}">${METRICS[k][0]}</button>`).join('')}</div>`;
+  const chips = list.length < 2 ? '' : `<div class="chips" role="group" aria-label="Co graf ukazuje">${list.map(k => `<button class="chip" aria-pressed="${k === m}" data-act="metric" data-v="${k}">${METRICS[k][0]}</button>`).join('')}</div>`;
   let tiles = '';
   if (pts.length) {
-    const last = pts[pts.length - 1], best = Math.max(...pts.map(p => p.w));
+    const last = pts[pts.length - 1], best = low ? Math.min(...pts.map(p => p.w)) : Math.max(...pts.map(p => p.w));
     const old = pts.filter(p => p.t <= last.t - 28 * 864e5).pop() || pts[0];
     const u = unit ? ' ' + unit : '';
     tiles = `<div class="grid2"><div class="stat"><span class="lbl">Naposledy</span><b class="num">${fmtKg(last.w)}${u}</b><span class="muted">${fmtShort(last.t)}</span></div>
@@ -90,17 +102,17 @@ function loadCard(xid) {
   }
   const sg = suggest(xid, planRepsOf(xid), 0);
   const tip = sg && sg.kind !== 'start' ? `<div class="card" style="padding:10px;font-size:14px"><span class="tag">Příště</span> ${esc(sg.text)}<div class="num muted" style="font-size:13px;margin-top:4px">${esc(sg.last)}</div></div>` : '';
-  const hint = { e1: 'Odhad maxima je váha, kterou bys podle série zvládl jednou (Epleyho vzorec). Je to orientační číslo.', vol: 'Objem je součet váha × opakování za všechny série cviku v tréninku.' }[m];
-  return chips + tiles + chartSvg(pts, unit, METRICS[m][0]) + (hint ? `<div class="muted" style="font-size:13px">${hint}</div>` : '') + tip;
+  const hint = { e1: 'Odhad maxima je váha, kterou bys podle série zvládl jednou (Epleyho vzorec). Je to orientační číslo.', vol: 'Objem je součet váha × opakování za všechny série cviku v tréninku.', asw: 'U asistovaného stroje je lepší menší číslo: stroj ti pomáhá méně.', min: 'Součet minut za trénink.', km: 'Součet kilometrů za trénink, pokud je zapisuješ.' }[m];
+  return chips + tiles + chartSvg(pts, unit, METRICS[m][0]) + (hint ? `<div class="muted" style="font-size:13px">${hint}</div>` : '') + repRecordsHtml(xid) + tip;
 }
 /* přehled všech cviků: poslední zátěž, změna za 4 týdny a co nasadit příště */
 function loadOverview() {
   const rows = loggedExercises().map(x => {
-    const body = !progressSeries(x, 'w').length, pts = progressSeries(x, body ? 'reps' : 'w');
-    if (!pts.length) return null;
+    const m = metricsFor(x)[0]; if (!m) return null;
+    const pts = progressSeries(x, m);
     const last = pts[pts.length - 1], old = pts.filter(p => p.t <= last.t - 28 * 864e5).pop() || pts[0], d = Math.round((last.w - old.w) * 10) / 10;
-    const sg = suggest(x, planRepsOf(x), 0), unit = body ? 'opak.' : 'kg';
-    const next = !sg || sg.kind === 'start' ? '' : sg.kind === 'up' && sg.w ? `příště ${fmtKg(sg.w)} kg` : sg.kind === 'down' ? `ubrat na ${fmtKg(sg.w)} kg` : sg.kind === 'up' ? 'těžší varianta' : `cíl ${sg.r} opak.`;
+    const sg = suggest(x, planRepsOf(x), 0), unit = METRICS[m][1] || 'opak.';
+    const next = !sg || sg.kind === 'start' || sg.kind === 'info' ? '' : sg.kind === 'less' ? (sg.w ? `asistence ${fmtKg(sg.w)} kg` : 'bez asistence') : sg.kind === 'up' && sg.w ? `příště ${fmtKg(sg.w)} kg` : sg.kind === 'down' ? `ubrat na ${fmtKg(sg.w)} kg` : sg.kind === 'up' ? (xtype(x) === 'bd' ? 'silnější guma' : 'těžší varianta') : `cíl ${sg.r} ${xtype(x) === 'tm' ? 's' : 'opak.'}`;
     return { t: last.t, html: `<button class="pickitem" data-act="histpick" data-x="${x}"><span><b>${esc(exOf(x).n)}</b><em>${fmtKg(last.w)} ${unit} · ${pts.length > 1 ? signed(d, unit) + ' za 4 týdny' : 'první záznam'}</em></span>${next ? `<span class="tag"${sg.kind === 'down' ? ' style="background:var(--warn);color:var(--warn-fg)"' : ''}>${next}</span>` : ''}</button>` };
   }).filter(Boolean).sort((a, b) => b.t - a.t);
   return rows.length ? `<h2>Zátěž podle cviků</h2><div class="stack">${rows.map(r => r.html).join('')}</div>` : '';
@@ -108,7 +120,7 @@ function loadOverview() {
 /* detail jednoho tréninku: série, pocit, poznámka a komentář trenéra (trenér ho tady píše) */
 function logDetail(l) {
   const coach = MODE === 'coach', cm = commentOf(l.id);
-  const items = l.items.map(it => `<div><b>${esc(exOf(it.x).n)}</b><div class="num muted" style="font-size:14px">${it.sets.map(s => fmtKg(s.w || 0) + '×' + s.r + (s.pr ? ' rekord' : '')).join(' · ')}</div></div>`).join('');
+  const items = l.items.map(it => `<div><b>${esc(exOf(it.x).n)}</b><div class="num muted" style="font-size:14px">${it.sets.map(s => esc(fmtSet(it.x, s)) + (s.pr ? ' rekord' : '')).join(' · ')}</div>${it.sets.map((s, j) => s.n ? `<div class="setnote">Série ${j + 1}: ${esc(s.n)}</div>` : '').join('')}${it.n ? `<div class="setnote">${esc(it.n)}</div>` : ''}</div>`).join('');
   const feel = l.feel ? `<div style="font-size:14px"><span class="tag">Pocit</span> ${FEEL[l.feel] || ''}</div>` : '';
   const note = l.note ? `<div class="card" style="padding:10px;font-size:14px"><b>Poznámka:</b> ${esc(l.note)}</div>` : '';
   const comment = coach
@@ -129,6 +141,6 @@ function viewHist() {
   const rows = S.logs.slice(0, 40).map(logRow).join('');
   return `<div class="top"><h1>Deník</h1><span class="tag num">${S.logs.length} tréninků</span></div>
     <div class="card stack"><label class="field"><span class="lbl">Vývoj zátěže ve cviku</span><select id="histex" data-f="histex">${opts}</select></label>${loadCard(ui.histEx)}</div>
-    ${weekHtml()}${loadOverview()}${prHtml()}
+    ${statsHtml()}${weekHtml()}${loadOverview()}${prHtml()}
     <h2>Historie</h2>${rows}`;
 }

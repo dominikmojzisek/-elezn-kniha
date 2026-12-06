@@ -10,7 +10,7 @@ function render() {
 }
 
 function setVolume(logs) {
-  let v = 0; for (const l of logs) for (const it of l.items) for (const s of it.sets) v += (s.w || 0) * (s.r || 0);
+  let v = 0; for (const l of logs) for (const it of l.items) for (const s of it.sets) v += setVol(it.x, s);
   return v;
 }
 
@@ -53,25 +53,33 @@ function viewSession() {
     : `<div class="timer"><div><span class="lbl" style="color:inherit;opacity:.7">Čas tréninku</span><div class="t" id="sessClock">${mmss((Date.now() - s.start) / 1000)}</div></div><span class="num">${done}/${total} sérií</span></div>`;
   const place = s.place || 'gym';
   const items = s.items.map((it, i) => {
-    const e = exOf(it.x), best = bestOf(it.x);
+    const e = exOf(it.x), best = bestVal(it.x), t = xtype(it.x), X = XT[t], ln = lastNote(it.x);
     const cw = (it.sets.find(z => !z.ok) || it.sets[it.sets.length - 1] || {}).w || 0;
     const nxt = it.ss && s.items[i + 1], prv = i > 0 && s.items[i - 1].ss;
     const sst = nxt ? `<span class="tag">Supersérie s: ${esc(exOf(nxt.x).n)}</span>` : (prv ? '<span class="tag">Supersérie</span>' : '');
-    const plates = loadKind(it.x) === 'bb' && cw > 0 ? platesText(cw, place) : '';
+    const plates = t === 'wr' && loadKind(it.x) === 'bb' && cw > 0 ? platesText(cw, place) : '';
     const firstOfCat = s.items.findIndex(o => exOf(o.x).c === e.c) === i && !it.sets.some(z => z.ok);
-    const warm = firstOfCat ? warmupText(it.x, cw, place) : '';
+    const warm = firstOfCat && t === 'wr' ? warmupText(it.x, cw, place) : '';
     const extra = (plates ? `<div class="num muted" style="font-size:13px">Na činku: ${esc(plates)}</div>` : '') + (warm ? `<div class="num muted" style="font-size:13px">Rozcvičení: ${esc(warm)}</div>` : '');
-    const sets = it.sets.map((z, j) => `<div class="set${z.ok ? ' ok' : ''}"><span class="n">${j + 1}</span>
-      <input inputmode="decimal" aria-label="Váha v kg, série ${j + 1}" data-f="w" data-i="${i}" data-j="${j}" value="${z.w || ''}" placeholder="kg">
-      <input inputmode="numeric" aria-label="Opakování, série ${j + 1}" data-f="r" data-i="${i}" data-j="${j}" value="${z.r || ''}" placeholder="opak.">
-      <button class="done" aria-label="Série ${j + 1} hotová" data-act="done" data-i="${i}" data-j="${j}">${z.ok ? '✓' : ''}</button></div>`).join('');
-    return `<div class="card stack"><div class="ex"><div class="grow"><h3>${esc(e.n)}</h3><div class="mach">Stroj: <b>${esc(e.m)}</b></div></div><span class="tag num">${it.sets.length} × ${esc(it.plan)}</span></div>
+    const inp = (f, z, j, lbl, mode) => `<input inputmode="${mode}" aria-label="${lbl}, série ${j + 1}" data-f="${f}" data-i="${i}" data-j="${j}" value="${z[f] ? String(z[f]).replace('.', ',') : ''}" placeholder="${lbl}">`;
+    const sets = it.sets.map((z, j) => {
+      const a = t === 'cd' ? inp('r', z, j, 'min', 'numeric')
+        : t === 'bd' ? `<select aria-label="Guma, série ${j + 1}" data-f="b" data-i="${i}" data-j="${j}"><option value="">guma</option>${BANDS.map(b => `<option${z.b === b ? ' selected' : ''}>${b}</option>`).join('')}</select>`
+        : inp('w', z, j, X.a, 'decimal');
+      const b = t === 'cd' ? inp('d', z, j, 'km', 'decimal') : inp('r', z, j, X.b === 'opakování' ? 'opak.' : X.b, 'numeric');
+      return `<div class="set${z.ok ? ' ok' : ''}"><span class="n">${j + 1}</span>${a}${b}
+      <button class="nb${z.n ? ' on' : ''}" aria-label="Poznámka k sérii ${j + 1}" data-act="setnote" data-i="${i}" data-j="${j}">✎</button>
+      <button class="done" aria-label="Série ${j + 1} hotová" data-act="done" data-i="${i}" data-j="${j}">${z.ok ? '✓' : ''}</button></div>${z.n ? `<div class="setnote">Série ${j + 1}: ${esc(z.n)}</div>` : ''}`;
+    }).join('');
+    return `<div class="card stack"><div class="ex"><div class="grow"><h3><button class="xname" data-act="howto" data-x="${it.x}">${esc(e.n)}</button></h3><div class="mach">Stroj: <b>${esc(e.m)}</b></div></div><span class="tag num">${it.sets.length} × ${esc(it.plan)}</span></div>
       ${sst || it.sets.some(z => z.pr) ? `<div class="row">${sst}${it.sets.some(z => z.pr) ? '<span class="tag" style="background:var(--ok);color:#fff">Nový rekord</span>' : ''}</div>` : ''}
       ${it.chg ? '<div><span class="tag chg">Změna od trenéra</span> <span style="font-size:14px">' + esc(it.chg) + '</span></div>' : ''}${it.note ? '<div class="card" style="padding:10px;font-size:14px"><b>Trenér:</b> ' + esc(it.note) + '</div>' : ''}
-      <div class="muted" style="font-size:14px">${esc(e.tip)}${best.w ? ` <span class="num">· rekord ${fmtKg(best.w)} kg</span>` : ''}</div>
+      <div class="muted" style="font-size:14px">${esc(e.tip)}${best ? ` <span class="num">· rekord ${fmtKg(best)} ${prUnit(it.x)}</span>` : ''}</div>
+      ${benchHtml(it.x)}
+      ${it.mn ? `<div class="card" style="padding:10px;font-size:14px"><b>Moje poznámka:</b> ${esc(it.mn)}</div>` : ln ? `<div class="muted" style="font-size:13px">Tvoje poznámka z ${fmtShort(ln.t)}: ${esc(ln.text)}</div>` : ''}
       ${it.sug ? `<div class="card" style="padding:10px;font-size:14px"><span class="tag">Doporučení</span> ${esc(it.sug)}${it.last ? `<div class="num muted" style="font-size:13px;margin-top:4px">${esc(it.last)}</div>` : ''}</div>` : ''}${extra}
-      <div class="sets"><div class="set" style="font-size:11px"><span></span><span class="lbl" style="text-align:center">kg</span><span class="lbl" style="text-align:center">opakování</span><span></span></div>${sets}</div>
-      <div class="row"><button class="btn sm ghost" data-act="addset" data-i="${i}">+ Série</button><button class="btn sm ghost" data-act="delset" data-i="${i}">− Série</button></div></div>`;
+      <div class="sets"><div class="set" style="font-size:11px"><span></span><span class="lbl" style="text-align:center">${X.a}</span><span class="lbl" style="text-align:center">${X.b}</span><span></span><span></span></div>${sets}</div>
+      <div class="row"><button class="btn sm ghost" data-act="addset" data-i="${i}">+ Série</button><button class="btn sm ghost" data-act="delset" data-i="${i}">− Série</button><button class="btn sm ghost" data-act="exnote" data-i="${i}">${it.mn ? 'Upravit poznámku' : 'Poznámka ke cviku'}</button><button class="btn sm ghost" data-act="howto" data-x="${it.x}">Jak na to</button></div></div>`;
   }).join('');
   const awake = `<div class="chips">${'wakeLock' in navigator ? `<button class="chip" aria-pressed="${S.settings.keepAwake !== false}" data-act="awake">Displej zůstane zapnutý</button>` : ''}<button class="chip" aria-pressed="${S.settings.sound !== false}" data-act="sound">Zvuk na konci pauzy</button></div>`;
   return `<div class="top"><div><small>${esc(s.planName)}</small><h1>${esc(s.dayT)}</h1></div></div>${timer}${awake}

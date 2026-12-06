@@ -21,13 +21,13 @@ const sel = (id, opts) => `<label class="field"><span class="lbl">${opts.l}</spa
 function genDialog(place, keep = {}) {
   place = place || curPlace();
   const splits = Object.entries(SPLITS).filter(([k, v]) => (v.place === 'home') === (place === 'home')).map(([k, v]) => [k, v.n]);
-  const treadOk = isAvail(exOf('walkinc'), place);
+  const treadOk = ['walkinc', 'bike', 'rower', 'ellip', 'airbike', 'stair'].some(x => isAvail(exOf(x), place)), onlyTread = isAvail(exOf('walkinc'), place);
   openDlg(`<h2>Vygenerovat plán</h2>
     ${sel('g-place', { l: 'Kde cvičíš', o: gymList().map(g => [g.id, g.name]).concat([['home', 'Doma']]), v: place })}
     ${sel('g-split', { l: 'Rozpis', o: splits, v: keep.split || splits[0][0] })}
     ${sel('g-goal', { l: 'Cíl', o: Object.entries(GOALS).map(([k, v]) => [k, v.n]), v: keep.goal || 'objem' })}
     ${sel('g-lvl', { l: 'Zkušenost', o: place === 'home' ? [[1, 'Začátečník'], [2, 'Pokročilý'], [3, 'Zkušený']] : [[1, 'Začátečník (stroje, 3 série)'], [2, 'Pokročilý'], [3, 'Zkušený (volné činky)']], v: keep.lvl || S.settings.level || 1 })}
-    ${treadOk ? sel('g-cardio', { l: 'Běžecký pás', o: [['none', 'Bez pásu'], ['warm', 'Rozcvička 5-10 min před tréninkem'], ['fin', 'Chůze do kopce po tréninku'], ['day', 'Samostatný den na pásu']], v: keep.cardio || 'none' }) : ''}
+    ${treadOk ? sel('g-cardio', { l: onlyTread ? 'Kardio (pás a další stroje)' : 'Kardio', o: [['none', 'Bez kardia'], ['warm', 'Rozcvička 5-10 min před tréninkem'], ['fin', onlyTread ? 'Chůze do kopce po tréninku' : 'Kardio po tréninku'], ['day', 'Samostatný den kondice']], v: keep.cardio || 'none' }) : ''}
     ${place === 'home' && !Object.values(S.settings.home || {}).some(Boolean) ? '<p class="muted" style="margin:0;font-size:14px">Zatím nemáš zadané domácí vybavení, plán bude jen s vlastní vahou. Vybavení zadáš v záložce Cviky po přepnutí na Doma.</p>' : ''}
     <p class="muted" style="margin:0;font-size:14px">Plán pak můžeš upravit: přidat, odebrat nebo přesunout cviky, změnit série, opakování a pauzy.</p>
     <div class="row"><button class="btn pri grow" data-act="dogen">Vytvořit plán</button><button class="btn" data-act="close">Zrušit</button></div>`);
@@ -147,13 +147,13 @@ const ACTIONS = {
     z.ok = !z.ok; delete z.pr;
     soundUnlock();
     const nxt = it.ss && S.sess.items[i + 1];
-    if (z.ok && isPr(it, z)) { z.pr = true; toast('Nový rekord: ' + exOf(it.x).n + ' ' + fmtKg(z.w) + ' kg'); }
+    if (z.ok && isPr(it, z)) { z.pr = true; toast('Nový rekord: ' + exOf(it.x).n + ' ' + fmtKg(prVal(it.x, z)) + ' ' + prUnit(it.x)); }
     else if (z.ok && nxt) toast('Supersérie: hned ' + exOf(nxt.x).n);
     /* v supersérii se pauza spouští až po posledním cviku skupiny */
     S.sess.rest = z.ok && !nxt ? { end: Date.now() + (it.rest || 60) * 1000 } : null;
     persist(); render();
   },
-  addset: el => { const it = S.sess.items[+el.dataset.i], l = it.sets[it.sets.length - 1] || { w: 0, r: 8 }; it.sets.push({ w: l.w, r: l.r, ok: false }); persist(); render(); },
+  addset: el => { const it = S.sess.items[+el.dataset.i], l = it.sets[it.sets.length - 1] || { w: 0, r: 8 }; it.sets.push(Object.assign({ w: l.w, r: l.r, ok: false }, l.d ? { d: l.d } : {}, l.b ? { b: l.b } : {})); persist(); render(); },
   delset: el => { const it = S.sess.items[+el.dataset.i]; if (it.sets.length > 1) it.sets.pop(); persist(); render(); },
   'rest+': () => { if (S.sess.rest) S.sess.rest.end += 30000; persist(); render(); },
   rest0: () => { S.sess.rest = null; persist(); render(); },
@@ -169,7 +169,7 @@ const ACTIONS = {
   dodellog: el => { S.logs = S.logs.filter(l => l.id !== el.dataset.l); ui.hist = null; closeDlg(); persist(); render(); }
 };
 
-Object.assign(ACTIONS, COACH_ACTIONS, SETTINGS_ACTIONS, EXTRA_ACTIONS);
+Object.assign(ACTIONS, COACH_ACTIONS, SETTINGS_ACTIONS, EXTRA_ACTIONS, TYPE_ACTIONS);
 const num = (v, lo, hi) => Math.min(hi, Math.max(lo, parseInt(v) || lo));
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]');
@@ -177,10 +177,8 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('input', ev => {
   const t = ev.target, f = t.dataset.f, pf = t.dataset.pf;
-  if (f === 'w' || f === 'r') {
-    const z = S.sess.items[+t.dataset.i].sets[+t.dataset.j];
-    z[f] = f === 'w' ? (parseFloat(String(t.value).replace(',', '.')) || 0) : (parseInt(t.value) || 0);
-    persist();
+  if (f === 'w' || f === 'r' || f === 'd' || f === 'b') {
+    setField(t);
   } else if (pf) {
     const it = curDay().ex[+t.dataset.k];
     if (pf === 's') it.s = num(t.value, 1, 10);
@@ -194,7 +192,17 @@ document.addEventListener('input', ev => {
   else if (f === 'q') { ui.q = t.value; $('#libList').innerHTML = libList(); }
   else if (f === 'pickq') { pq = t.value; $('#pickList').innerHTML = pickList(); }
 });
+/* hodnota série z políčka: váha a km desetinně, opakování/sekundy/minuty celým číslem, guma jako text */
+function setField(t) {
+  const it = S.sess && S.sess.items[+t.dataset.i], z = it && it.sets[+t.dataset.j]; if (!z) return;
+  const f = t.dataset.f;
+  if (f === 'b') z.b = t.value;
+  else if (f === 'w' || f === 'd') z[f] = parseFloat(String(t.value).replace(',', '.')) || 0;
+  else z[f] = parseInt(t.value) || 0;
+  persist();
+}
 document.addEventListener('change', ev => {
+  if (ev.target.dataset.f === 'b') { setField(ev.target); return; }
   if (ev.target.id === 'impfile') { importFile(ev.target); return; }
   if (ev.target.id === 's-prov') { applyProvVisibility(ev.target.value); return; }
   if (ev.target.id === 'g-place') {

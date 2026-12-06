@@ -7,7 +7,7 @@ const EQLIST = [
   { g: 'Stroje na horní tělo', items: [['chestm', 'Tlak na prsa (chest press)', 0], ['inclm', 'Šikmý tlak na prsa', 0], ['peck', 'Peck deck / zadní ramena', 0], ['shm', 'Tlak na ramena', 0], ['latpd', 'Stahování horní kladky (lat pulldown)', 0], ['rowm', 'Veslování vsedě / Hammer row', 0], ['tbar', 'T-bar', 0], ['assist', 'Asistovaný shyb a dip', 0], ['hyper', 'Lavice na hyperextenze', 0], ['preach', 'Scottova lavice', 0], ['tricm', 'Stroj na triceps', 0]] },
   { g: 'Stroje na nohy', items: [['legpress', 'Leg press', 0], ['hack', 'Hack dřep', 0], ['legext', 'Předkopávání', 0], ['legcurl', 'Zakopávání (vleže / vsedě)', 0], ['calfm', 'Výpony na lýtka', 0], ['abd', 'Odnožování a přinožování', 0], ['glute', 'Glute Builder (hip thrust)', 1]] },
   { g: 'Kladky a střed těla', items: [['cable', 'Kladková věž / crossover', 0], ['abm', 'Stroj na břicho', 0], ['pullbar', 'Hrazda / římská židle', 0]] },
-  { g: 'Kardio', items: [['tread', 'Běžecký pás', 0]] },
+  { g: 'Kardio', items: [['tread', 'Běžecký pás', 0], ['abike', 'Air bike', 0]] },
   { g: 'Functional zóna', items: [['kb', 'Kettlebelly', 1], ['trx', 'TRX', 1], ['sled', 'Sáně', 1], ['med', 'Medicinbaly', 1], ['box', 'Plyo boxy', 1], ['bands', 'Rezistenční gumy', 1]] }
 ];
 
@@ -56,7 +56,8 @@ const HOME_OF = {
 const EQ_OF_NEW = {
   incdb: ['db', 'bench'], dbfly: ['db', 'bench'], dbpress: ['db'], dbrow: ['db'], pullup: ['pullbar'], bentbb: ['bb'], lunge: ['db'], bulg: ['bench'],
   dbohp: ['db'], rfly: ['db'], dbcurl: ['db'], dbtri: ['db'], benchdip: ['bench'], bandpd: ['bands'], bandrow: ['bands'], bandtri: ['bands'],
-  russian: ['db'], treadwarm: ['tread'], walkinc: ['tread'], runeasy: ['tread'], runint: ['tread']
+  russian: ['db'], treadwarm: ['tread'], walkinc: ['tread'], runeasy: ['tread'], runint: ['tread'],
+  airbike: ['abike'], airint: ['abike']
 };
 Object.assign(EQ_OF, EQ_OF_NEW);
 
@@ -93,6 +94,9 @@ CATMAP.kondice = 'Kondice a pás';
   { id: 'runeasy',  c: 'kondice', n: 'Lehký běh',                      m: 'Běžecký pás', mu: 'Kondice', s: 1, r: '15-30 min', rest: 30, lvl: 1, tip: 'Tempo, při kterém ještě v klidu mluvíš.' },
   { id: 'runint',   c: 'kondice', n: 'Intervalový běh',                m: 'Běžecký pás', mu: 'Kondice, nohy', s: 6, r: '1 min rychle', rest: 90, lvl: 2, tip: 'Minuta svižně, pak chůze nebo pomalý klus do uvolnění tepu.' },
   { id: 'rope',     c: 'kondice', n: 'Švihadlo',                       m: 'Švihadlo', mu: 'Kondice, lýtka', s: 5, r: '1 min', rest: 60, lvl: 1, tip: 'Skáčeš z přední části chodidla, zápěstí pracuje, ne celé ruce.' }
+,
+  { id: 'airbike',  c: 'kondice', n: 'Air bike',                       m: 'Air bike (vzduchové kolo)', mu: 'Celé tělo, kondice', s: 1, r: '10-15 min', rest: 30, lvl: 1, tip: 'Ruce i nohy pracují spolu, odpor roste s rychlostí.' },
+  { id: 'airint',   c: 'kondice', n: 'Intervaly na air biku',          m: 'Air bike (vzduchové kolo)', mu: 'Celé tělo, kondice', s: 8, r: '20 s naplno', rest: 60, lvl: 2, tip: 'Krátce naplno, pak volně dojeď. Jen s dobrou kondicí.' }
 ].forEach(e => { EX.push(e); EXMAP[e.id] = e; });
 
 /* Domácí rozpisy; cvik se vybere podle zaškrtnutého vybavení, jinak se vezme jiný dostupný cvik stejné partie */
@@ -211,3 +215,69 @@ Object.assign(SPLITS, {
     { t: 'Den C', ex: ['sumo|bodysq|bandwalk', 'pushdecl|pushdiam|pike', 'bandpull|bandfp|supm', 'bandcurl|bandtri', 'hcalf', 'mtn|deadbug|bird', 'burpee|jj'] }
   ] }
 });
+
+/* ===== Další cviky z databáze Free Exercise DB (2026-12) =====
+   [id, kat, název, vybavení (text), svaly, série, opak., pauza, lvl, tip, potřeba v posilovně, potřeba doma (null = jen v posilovně)] */
+const MORE_EX = [
+  ['dbbench','hrudnik','Tlak s jednoručkami na rovné lavici','Rovná lavice + jednoručky','Prsa, triceps, přední ramena',4,'8-12',90,1,'Jednoručky spouštěj do stran hrudníku, nahoře je nesrážej.',['db','bench'],['db','bench']],
+  ['inclbb','hrudnik','Šikmý bench press s činkou','Šikmá lavice + olympijská činka','Horní prsa, ramena, triceps',4,'6-10',120,2,'Činku spouštěj pod klíční kosti, lopatky stažené.',['bb','bench','rack'],['bb','bench','rack']],
+  ['declbb','hrudnik','Bench press dolů hlavou','Lavice s negativním sklonem + činka','Spodní prsa, triceps',3,'8-10',120,2,'Nohy zaklesni, činku spouštěj na spodní část hrudníku. Cvič s jistícím.',['bb','bench','rack'],null],
+  ['incfly','hrudnik','Rozpažování na šikmé lavici','Šikmá lavice + jednoručky','Horní prsa',3,'10-12',60,1,'Lokty lehce pokrčené po celou dobu, dole jen do příjemného protažení.',['db','bench'],['db','bench']],
+  ['smithinc','hrudnik','Šikmý tlak na Smithově stroji','Smithův stroj + šikmá lavice','Horní prsa, ramena',3,'8-12',90,1,'Lavici posuň tak, aby osa dopadala na horní část hrudníku.',['smith','bench'],null],
+  ['lowcross','hrudnik','Kladky zespodu nahoru','Dvojitá kladka, kladky dole','Horní prsa',3,'12-15',60,2,'Veď ruce obloukem zdola nahoru k výšce brady.',['cable'],null],
+  ['dipchest','hrudnik','Dipy na bradlech (hrudník)','Bradla / římská židle','Spodní prsa, triceps',3,'6-12',90,2,'Trup předkloň, lokty mírně od těla. Dolů jen do pravého úhlu v loktech.',['pullbar'],null],
+  ['vbarpd','zada','Stahování kladky úzkým úchopem','Horní kladka s V-madlem','Široký sval zádový, střed zad',3,'10-12',90,1,'Táhni madlo k hrudní kosti, lehce se zakloň.',['latpd'],null],
+  ['latpd1','zada','Stahování kladky jednoruč','Horní kladka s madlem','Široký sval zádový',3,'10-12',60,2,'Loket táhni dolů k boku, trup se netočí.',['cable'],null],
+  ['strpd','zada','Přítahy natažených paží na kladce','Horní kladka s tyčí nebo lanem','Široký sval zádový',3,'12-15',60,1,'Paže skoro natažené, tyč veď obloukem až ke stehnům.',['cable'],null],
+  ['invrow','zada','Australské shyby (přítahy ve visu)','Osa ve stojanu nebo Smithův stroj','Střed zad, biceps',3,'8-12',75,1,'Tělo v přímce, hrudník přitáhni k ose. Čím níž osa, tím těžší.',['rack'],['rack']],
+  ['inclrow','zada','Veslování s jednoručkami na šikmé lavici','Šikmá lavice + jednoručky','Střed zad, zadní ramena',3,'10-12',75,1,'Hrudník na opěradle, lokty táhni dozadu podél těla.',['db','bench'],['db','bench']],
+  ['onecab','zada','Veslování na kladce jednoruč','Spodní kladka s madlem','Široký sval zádový, střed zad',3,'10-12',60,1,'Na konci stáhni lopatku, trupem netoč.',['cable'],null],
+  ['sumodl','zada','Sumo mrtvý tah','Olympijská činka','Zadek, vnitřní stehna, záda',3,'5-8',150,2,'Široký postoj, špičky ven, úchop mezi koleny. Kolena tlač ven.',['bb'],['bb']],
+  ['walkl','nohy','Výpady v chůzi','Bez vybavení, případně jednoručky','Kvadricepsy, zadek',3,'10 / noha',75,1,'Dlouhý krok, zadní koleno skoro k zemi, trup vzpřímeně.',[],[]],
+  ['cabkick','nohy','Zanožování na kladce','Spodní kladka s manžetou na kotník','Zadek',3,'12-15',60,1,'Nohu veď dozadu tlakem zadku, bedra neprohýbej.',['cable'],null],
+  ['bbglute','nohy','Zvedání pánve s činkou na zemi','Olympijská činka','Zadek, hamstringy',3,'10-12',90,1,'Činku přes kyčle s podložkou, nahoře zatni zadek.',['bb'],['bb']],
+  ['lpcalf','nohy','Výpony na leg pressu','Leg press','Lýtka',4,'12-15',60,1,'Špičky na spodní hranu plošiny, kolena nezamykej.',['legpress'],null],
+  ['nordic','nohy','Nordické zakopávání','Zapření pat (parťák, žebřiny, pod lavicí)','Hamstringy',3,'4-8',120,3,'Padej dopředu co nejpomaleji, ruce tě zachytí. Náročné na hamstringy.',[],[]],
+  ['boxjump','nohy','Výskoky na bednu','Plyo box','Nohy, výbušnost',3,'6-8',90,2,'Dopadni měkce do podřepu, dolů raději sestup.',['box'],['box']],
+  ['uprow','ramena','Přítah k bradě','Obouruční nebo EZ činka','Boční ramena, trapézy',3,'10-12',75,2,'Lokty vedou nahoru jen do výšky ramen, úchop na šířku ramen.',['bb'],['bb']],
+  ['cablat','ramena','Upažování na kladce','Spodní kladka s madlem','Boční ramena',3,'12-15',45,1,'Kladka u nohy, ruku veď do strany do výšky ramene.',['cable'],null],
+  ['cabrd','ramena','Zadní ramena na kladkách','Dvojitá kladka, kladky nahoře','Zadní ramena',3,'12-15',45,2,'Lanka křížem, roztahuj ruce dozadu do stran.',['cable'],null],
+  ['inrdelt','ramena','Zadní ramena vleže na šikmé lavici','Šikmá lavice + jednoručky','Zadní ramena, střed zad',3,'12-15',45,1,'Hrudník na opěradle, ruce zvedej do stran, lokty lehce pokrčené.',['db','bench'],['db','bench']],
+  ['plate','ramena','Předpažení s kotoučem','Kotouč','Přední ramena',3,'12',45,1,'Kotouč drž za okraje, zvedej do výšky očí.',['bb'],['bb']],
+  ['bbshrug','ramena','Krčení ramen s činkou','Olympijská činka','Trapézy',3,'10-15',60,1,'Ramena zvedej rovně k uším, nekruž.',['bb'],['bb']],
+  ['smithohp','ramena','Tlak nad hlavu na Smithově stroji','Smithův stroj + lavice','Ramena, triceps',3,'8-12',90,1,'Lavice pod osou tak, aby osa šla těsně před obličejem.',['smith','bench'],null],
+  ['hspu','ramena','Kliky ve stojce u zdi','Zeď','Ramena, triceps',3,'3-8',120,3,'Jen s dobrou silou ramen. Začni stojkou u zdi a malým rozsahem.',[],[]],
+  ['inccurl','paze','Bicepsový zdvih na šikmé lavici','Šikmá lavice + jednoručky','Biceps (dlouhá hlava)',3,'10-12',60,1,'Ruce visí za tělem, lokty se nehýbou dopředu.',['db','bench'],['db','bench']],
+  ['spider','paze','Spider curl (vleže na šikmé lavici)','Šikmá lavice + jednoručky nebo EZ činka','Biceps',3,'10-12',60,2,'Hrudníkem na opěradle, paže visí kolmo dolů. Nahoře stiskni.',['db','bench'],['db','bench']],
+  ['cabcurl','paze','Bicepsový zdvih na spodní kladce','Spodní kladka s tyčí','Biceps',3,'10-15',60,1,'Lokty u těla, nahoře zastav a pomalu dolů.',['cable'],null],
+  ['ropeham','paze','Kladivový zdvih na kladce s lanem','Spodní kladka s lanem','Biceps, předloktí',3,'10-15',60,1,'Palce nahoru, lokty u těla.',['cable'],null],
+  ['revcurl','paze','Zdvih nadhmatem','EZ nebo obouruční činka','Předloktí, biceps',3,'10-12',60,1,'Úchop nadhmatem, zápěstí rovně.',['ez'],['bb']],
+  ['zottman','paze','Zottmanův zdvih','Jednoručky','Biceps, předloktí',3,'10',60,2,'Nahoru podhmatem, nahoře otoč dlaně dolů a pomalu spouštěj.',['db'],['db']],
+  ['ohtri','paze','Triceps nad hlavou na kladce','Kladka s lanem','Triceps (dlouhá hlava)',3,'10-15',60,1,'Zády ke kladce, lokty u hlavy, natahuj ruce dopředu nahoru.',['cable'],null],
+  ['revpd','paze','Triceps na kladce podhmatem','Horní kladka s tyčí','Triceps',3,'12-15',45,1,'Úchop podhmatem, lokty přitisknuté k bokům.',['cable'],null],
+  ['diptri','paze','Dipy na bradlech (triceps)','Bradla / římská židle','Triceps, prsa',3,'6-12',90,2,'Trup vzpřímeně, lokty u těla.',['pullbar'],null],
+  ['cgbench','paze','Bench press úzkým úchopem','Rovná lavice + olympijská činka','Triceps, prsa',3,'6-10',120,2,'Úchop na šířku ramen, lokty u těla.',['bb','bench','rack'],['bb','bench','rack']],
+  ['wrist','paze','Zápěstní zdvihy na lavici','Rovná lavice + jednoručky','Předloktí',3,'15-20',45,1,'Předloktí na lavici, pohyb jen v zápěstí.',['db','bench'],['db','bench']],
+  ['revcr','stred','Obrácené zkracovačky','Podložka','Spodní část břicha',3,'12-15',45,1,'Zvedej pánev k hrudníku, nehoupej nohama.',[],[]],
+  ['declcr','stred','Zkracovačky na lavici dolů hlavou','Lavice s negativním sklonem','Přímý sval břišní',3,'10-15',45,2,'Nohy zaklesni, stoč trup a spouštěj pomalu.',['bench'],['bench']],
+  ['captain','stred','Zvedání kolen na římské židli','Bradla / římská židle','Spodní část břicha',3,'10-15',60,1,'Záda opřená, kolena k hrudníku, nehoupej se.',['pullbar'],null],
+  ['vup','stred','Sklapovačky (jackknife)','Podložka','Břicho',3,'10-15',45,2,'Ruce a nohy se potkají nad pánví.',[],[]],
+  ['oblcr','stred','Šikmé zkracovačky','Podložka','Šikmé břišní',3,'12 / strana',45,1,'Loket k opačnému kolenu, krk nepřetěžuj.',[],[]],
+  ['rower','kondice','Veslovací trenažér','Veslovací trenažér','Celé tělo, kondice',1,'10-20 min',30,1,'Odraz začíná nohama, pak trup a nakonec ruce.',['rower'],['rower']],
+  ['rowint','kondice','Intervaly na veslovacím trenažéru','Veslovací trenažér','Celé tělo, kondice',6,'1 min svižně',60,2,'Minuta svižně, minuta volně.',['rower'],['rower']],
+  ['bike','kondice','Rotoped','Rotoped','Nohy, kondice',1,'20-30 min',30,1,'Sedlo do výšky boků, koleno dole lehce pokrčené.',['bike'],['bike']],
+  ['ellip','kondice','Eliptický trenažér','Eliptický trenažér','Celé tělo, kondice',1,'15-30 min',30,1,'Šetrné ke kolenům. Ruce i nohy pracují.',['ellip'],['ellip']],
+  ['stair','kondice','Schodový trenažér','Schodový trenažér','Nohy, zadek, kondice',1,'10-20 min',30,2,'Držadla jen lehce, váhu nes na nohách.',['stair'],null],
+  ['ropes','kondice','Bojová lana','Bojová lana','Ramena, kondice',6,'30 s',60,2,'Podřep, střídavé vlny rukama, tempo drž.',['ropes'],null],
+  ['thruster','kondice','Thruster s kettlebelly','Kettlebelly nebo jednoručky','Celé tělo, kondice',3,'10-12',75,2,'Z dřepu plynule do tlaku nad hlavu.',['kb|db'],['kb|db']]
+];
+MORE_EX.forEach(([id, c, n, m, mu, s, r, rest, lvl, tip, eq, home]) => {
+  const e = { id, c, n, m, mu, s, r, rest, lvl, tip };
+  EX.push(e); EXMAP[id] = e; EQ_OF[id] = eq.filter(t => !t.includes('|'));
+  if (home) HOME_OF[id] = home;
+});
+/* nové stroje: v posilovnách, které mají vybavení zaškrtané ručně, se objeví jako nezaškrtnuté */
+const EQ_ADDED = ['rower', 'bike', 'ellip', 'stair', 'ropes'];
+EQLIST.find(g => g.g === 'Kardio').items.push(['rower', 'Veslovací trenažér', 0], ['bike', 'Rotoped', 0], ['ellip', 'Eliptický trenažér', 0], ['stair', 'Schodový trenažér', 0]);
+EQLIST.find(g => g.g === 'Functional zóna').items.push(['ropes', 'Bojová lana', 0]);
+HOMELIST.find(g => g.g === 'Kardio').items.push(['bike', 'Rotoped'], ['rower', 'Veslovací trenažér'], ['ellip', 'Eliptický trenažér']);
