@@ -1,5 +1,5 @@
 /* ===== Připojení k úložišti, export a import ===== */
-const APP_VER = '2026-12-06 nové cviky a nastavení lavice';
+const APP_VER = '2026-12-06 časovač výdrže a oprava zvuku';
 const normPath = (v, def) => { v = (v || '').trim() || def; return v[0] === '/' ? v : '/' + v; };
 
 function connHint() {

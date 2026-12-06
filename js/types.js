@@ -178,5 +178,8 @@ const TYPE_ACTIONS = {
   exnote: el => noteDialog(+el.dataset.i, null),
   ntsave: el => setNote(el, (($('#nt-text', dlg) || {}).value || '').trim().slice(0, 200)),
   ntdel: el => setNote(el, ''),
-  stat: el => { ui.stat = el.dataset.v; render(); }
+  stat: el => { ui.stat = el.dataset.v; render(); },
+  holdgo: el => holdStart(+el.dataset.i, +el.dataset.j),
+  holdstop: () => holdStop(false),
+  holdcancel: () => { if (S.sess) { S.sess.hold = null; persist(); render(); } }
 };

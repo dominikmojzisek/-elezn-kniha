@@ -278,21 +278,69 @@ async function holdScreen() {
 function releaseScreen() { if (wl) { try { wl.release(); } catch (e) {} wl = null; } }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden) holdScreen(); });
 
+/* série označená jako hotová: rekord, supersérie a spuštění pauzy */
+function setDone(i, z) {
+  const it = S.sess.items[i]; delete z.pr;
+  const nxt = it.ss && S.sess.items[i + 1];
+  if (z.ok && isPr(it, z)) { z.pr = true; toast('Nový rekord: ' + exOf(it.x).n + ' ' + fmtKg(prVal(it.x, z)) + ' ' + prUnit(it.x)); }
+  else if (z.ok && nxt) toast('Supersérie: hned ' + exOf(nxt.x).n);
+  /* v supersérii se pauza spouští až po posledním cviku skupiny */
+  S.sess.rest = z.ok && !nxt ? { end: Date.now() + (it.rest || 60) * 1000 } : null;
+}
+/* Časovač běží i na jiné záložce: pauza i výdrž se hlídají podle času, ne podle toho, co je zrovna na obrazovce. */
+function sessTick() {
+  if (!S.sess) return;
+  const t = $('#sessClock'); if (t) t.textContent = mmss((Date.now() - S.sess.start) / 1000);
+  const h = S.sess.hold;
+  if (h) {
+    const el = (Date.now() - h.start) / 1000, ht = $('#holdT'), hl = $('#holdL');
+    if (el < h.prep) {
+      const n = Math.ceil(h.prep - el);
+      if (h.lt !== n) { h.lt = n; beep('tick'); }
+      if (ht) ht.textContent = n; if (hl) hl.textContent = 'Připrav se';
+    } else {
+      if (!h.went) { h.went = true; h.lt = null; beep('go'); try { navigator.vibrate && navigator.vibrate(150); } catch (e) {} }
+      const left = h.dur - (el - h.prep);
+      if (left <= 0) { holdStop(true); return; }
+      const n = Math.ceil(left);
+      if (n <= 3 && h.lt !== n) { h.lt = n; beep('tick'); }
+      if (ht) ht.textContent = mmss(left); if (hl) hl.textContent = 'Drž';
+    }
+  }
+  if (S.sess.rest) {
+    const left = (S.sess.rest.end - Date.now()) / 1000;
+    if (left <= 0) {
+      S.sess.rest = null; persist(); render();
+      try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+      beep('end');
+      toast('Pauza skončila, jede se dál');
+    } else { const r = $('#restT'); if (r) r.textContent = mmss(left); }
+  }
+}
 function startTick() {
   clearInterval(tick);
-  tick = setInterval(() => {
-    const t = $('#sessClock'); if (t && S.sess) t.textContent = mmss((Date.now() - S.sess.start) / 1000);
-    const r = $('#restBox');
-    if (r && S.sess && S.sess.rest) {
-      const left = (S.sess.rest.end - Date.now()) / 1000;
-      if (left <= 0) {
-        S.sess.rest = null; persist(); render();
-        try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
-        beep();
-        toast('Pauza skončila, jede se dál');
-      } else { $('#restT').textContent = mmss(left); }
-    }
-  }, 500);
+  tick = setInterval(sessTick, 250);
+}
+/* časovač výdrže: 3 s na přípravu, pak odpočet cílového času. Na konci se série sama označí jako hotová. */
+function holdStart(i, j) {
+  const it = S.sess.items[i], z = it && it.sets[j]; if (!z) return;
+  const dur = z.r > 0 ? z.r : (parseReps(it.plan).lo || 30);
+  S.sess.rest = null;
+  S.sess.hold = { i, j, start: Date.now(), dur, prep: 3 };
+  soundUnlock(); persist(); render(); scrollTo(0, 0);
+}
+function holdStop(full) {
+  const h = S.sess && S.sess.hold; if (!h) return;
+  const it = S.sess.items[h.i], z = it && it.sets[h.j];
+  S.sess.hold = null;
+  if (z) {
+    const held = Math.round((Date.now() - h.start) / 1000 - h.prep);
+    z.r = full ? h.dur : Math.max(1, Math.min(h.dur, held));
+    z.ok = true; setDone(h.i, z);
+    if (full) { beep('end'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {} toast('Výdrž hotová: ' + z.r + ' s'); }
+    else toast('Zapsáno ' + z.r + ' s');
+  }
+  persist(); render();
 }
 function finishSession(feel, note) {
   const s = S.sess; if (!s) return;

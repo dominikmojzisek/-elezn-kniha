@@ -74,21 +74,65 @@ function warmupText(xid, w, place) {
 }
 
 /* ---------- Zvuk na konci pauzy ---------- */
-let actx = null;
+/* Zvuk. Na iPhonu je Web Audio v tichém režimu (přepínač na boku) ztlumené, proto:
+   1) navigator.audioSession.type = 'playback' (iOS 16.4+) přepne zvuk aplikace na přehrávání médií, které tichý režim neztlumí,
+   2) pípnutí se hraje přes <audio> s vygenerovaným WAV; Web Audio je jen záloha.
+   iOS pustí zvuk až po klepnutí uživatele, proto se zvuky "odemknou" při prvním klepnutí v tréninku.
+   Přehrávání médií ale může na iPhonu pozastavit hudbu z jiné aplikace, proto jde vypnout (settings.sndLoud = false):
+   pak se pípá přes Web Audio v režimu 'ambient', které se s hudbou mixuje, ale v tichém režimu je ztlumené. */
+const sndLoud = () => S.settings.sndLoud !== false;
+let actx = null, sndReady = false;
+const SND = {};
+function wavUri(tones) {
+  const rate = 22050, parts = tones.map(([f, ms, gap]) => [f, Math.round(rate * ms / 1000), Math.round(rate * (gap || 0) / 1000)]);
+  const n = parts.reduce((a, [, l, g]) => a + l + g, 0), buf = new Uint8Array(44 + n * 2), dv = new DataView(buf.buffer);
+  const str = (o, t) => [...t].forEach((c, k) => dv.setUint8(o + k, c.charCodeAt(0)));
+  str(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); str(36, 'data'); dv.setUint32(40, n * 2, true);
+  let o = 44;
+  parts.forEach(([f, l, g]) => {
+    for (let k = 0; k < l; k++) { const env = Math.min(1, k / 200, (l - k) / 400); dv.setInt16(o, Math.round(Math.sin(2 * Math.PI * f * k / rate) * 0.6 * env * 32767), true); o += 2; }
+    o += g * 2;
+  });
+  let bin = ''; for (let k = 0; k < buf.length; k++) bin += String.fromCharCode(buf[k]);
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+const SND_DEF = { end: [[880, 180, 70], [880, 180, 70], [880, 260]], tick: [[660, 120]], go: [[1046, 450]] };
 function soundUnlock() {
   if (S.settings.sound === false) return;
-  try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; actx = actx || new A(); if (actx.state === 'suspended') actx.resume(); } catch (e) {}
+  try { if (navigator.audioSession) navigator.audioSession.type = sndLoud() ? 'playback' : 'ambient'; } catch (e) {}
+  try { const A = window.AudioContext || window.webkitAudioContext; if (A) { actx = actx || new A(); if (actx.state === 'suspended') actx.resume(); } } catch (e) {}
+  if (sndReady || !sndLoud() || typeof Audio === 'undefined') return;
+  sndReady = true;
+  Object.keys(SND_DEF).forEach(k => {
+    try {
+      const a = new Audio(wavUri(SND_DEF[k])); a.preload = 'auto'; a.setAttribute('playsinline', ''); SND[k] = a;
+      /* odemknutí: krátké ztlumené přehrání během klepnutí */
+      a.muted = true; const pr = a.play(); const done = () => { a.pause(); a.currentTime = 0; a.muted = false; };
+      a._ready = pr && pr.then ? pr.then(done, done) : (done(), Promise.resolve());
+    } catch (e) {}
+  });
 }
-function beep() {
-  if (S.settings.sound === false || !actx) return;
+function webBeep(kind) {
+  if (!actx) return;
   try {
-    [0, 0.25, 0.5].forEach(t => {
-      const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + t;
-      o.frequency.value = 880; o.connect(g); g.connect(actx.destination);
-      g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
-      o.start(t0); o.stop(t0 + 0.2);
+    let t = 0;
+    (SND_DEF[kind] || SND_DEF.end).forEach(([f, ms, gap]) => {
+      const o = actx.createOscillator(), g = actx.createGain(), t0 = actx.currentTime + t, d = ms / 1000;
+      o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+      g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(0.5, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t0 + d);
+      o.start(t0); o.stop(t0 + d + 0.02); t += d + (gap || 0) / 1000;
     });
   } catch (e) {}
+}
+function beep(kind = 'end') {
+  if (S.settings.sound === false) return;
+  const a = sndLoud() && SND[kind];
+  if (a) {
+    (a._ready || Promise.resolve()).then(() => { try { a.muted = false; a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => webBeep(kind)); } catch (e) { webBeep(kind); } });
+    return;
+  }
+  webBeep(kind);
 }
 
 /* ---------- Pocit z tréninku ---------- */
@@ -268,6 +312,7 @@ const EXTRA_ACTIONS = {
     S.settings.gear = Object.assign({}, S.settings.gear, { [el.dataset.v]: g });
     closeDlg(); persist(); render(); toast('Závaží uloženo');
   },
+  sndloud: () => { S.settings.sndLoud = !sndLoud(); soundUnlock(); beep('tick'); persist(); render(); },
   sound: () => { S.settings.sound = (S.settings.sound === false); if (S.settings.sound) { soundUnlock(); beep(); } persist(); render(); },
   backuplater: () => { S.settings.backupN = Math.max(0, S.logs.length - 2); persist(); render(); },
   cxnew: () => customDialog(''),

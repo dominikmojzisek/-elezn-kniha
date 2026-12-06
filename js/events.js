@@ -144,13 +144,9 @@ const ACTIONS = {
   start: el => { if (S.sess) { toast('Nejdřív dokonči rozpracovaný trénink'); ui.tab = 'home'; render(); return; } startSession(el.dataset.p, +el.dataset.d); scrollTo(0, 0); },
   done: el => {
     const i = +el.dataset.i, it = S.sess.items[i], z = it.sets[+el.dataset.j];
-    z.ok = !z.ok; delete z.pr;
+    z.ok = !z.ok;
     soundUnlock();
-    const nxt = it.ss && S.sess.items[i + 1];
-    if (z.ok && isPr(it, z)) { z.pr = true; toast('Nový rekord: ' + exOf(it.x).n + ' ' + fmtKg(prVal(it.x, z)) + ' ' + prUnit(it.x)); }
-    else if (z.ok && nxt) toast('Supersérie: hned ' + exOf(nxt.x).n);
-    /* v supersérii se pauza spouští až po posledním cviku skupiny */
-    S.sess.rest = z.ok && !nxt ? { end: Date.now() + (it.rest || 60) * 1000 } : null;
+    setDone(i, z);
     persist(); render();
   },
   addset: el => { const it = S.sess.items[+el.dataset.i], l = it.sets[it.sets.length - 1] || { w: 0, r: 8 }; it.sets.push(Object.assign({ w: l.w, r: l.r, ok: false }, l.d ? { d: l.d } : {}, l.b ? { b: l.b } : {})); persist(); render(); },
@@ -172,6 +168,7 @@ const ACTIONS = {
 Object.assign(ACTIONS, COACH_ACTIONS, SETTINGS_ACTIONS, EXTRA_ACTIONS, TYPE_ACTIONS);
 const num = (v, lo, hi) => Math.min(hi, Math.max(lo, parseInt(v) || lo));
 document.addEventListener('click', ev => {
+  if (S.sess) soundUnlock();   // iPhone pustí zvuk jen po klepnutí, tak se odemkne při kterémkoli klepnutí v tréninku
   const el = ev.target.closest('[data-act]');
   if (el && ACTIONS[el.dataset.act]) ACTIONS[el.dataset.act](el);
 });

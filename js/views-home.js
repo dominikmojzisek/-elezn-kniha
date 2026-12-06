@@ -48,7 +48,10 @@ function viewSession() {
   const s = S.sess;
   const total = s.items.reduce((a, it) => a + it.sets.length, 0);
   const done = s.items.reduce((a, it) => a + it.sets.filter(z => z.ok).length, 0);
-  const timer = s.rest
+  const hold = s.hold, hit = hold && s.items[hold.i];
+  const timer = hold && hit
+    ? `<div class="timer hold" id="holdBox"><div><span class="lbl" style="color:inherit;opacity:.7">${esc(exOf(hit.x).n)} · série ${hold.j + 1} · ${hold.dur} s</span><div id="holdL" style="font-weight:700">Připrav se</div><div class="t" id="holdT">${hold.prep}</div></div><div class="row"><button class="btn sm" data-act="holdstop">Hotovo</button><button class="btn sm" data-act="holdcancel">Zrušit</button></div></div>`
+    : s.rest
     ? `<div class="timer" id="restBox"><div><span class="lbl" style="color:inherit;opacity:.7">Pauza</span><div class="t" id="restT">${mmss((s.rest.end - Date.now()) / 1000)}</div></div><div class="row"><button class="btn sm" data-act="rest+">+30 s</button><button class="btn sm" data-act="rest0">Přeskočit</button></div></div>`
     : `<div class="timer"><div><span class="lbl" style="color:inherit;opacity:.7">Čas tréninku</span><div class="t" id="sessClock">${mmss((Date.now() - s.start) / 1000)}</div></div><span class="num">${done}/${total} sérií</span></div>`;
   const place = s.place || 'gym';
@@ -79,9 +82,10 @@ function viewSession() {
       ${it.mn ? `<div class="card" style="padding:10px;font-size:14px"><b>Moje poznámka:</b> ${esc(it.mn)}</div>` : ln ? `<div class="muted" style="font-size:13px">Tvoje poznámka z ${fmtShort(ln.t)}: ${esc(ln.text)}</div>` : ''}
       ${it.sug ? `<div class="card" style="padding:10px;font-size:14px"><span class="tag">Doporučení</span> ${esc(it.sug)}${it.last ? `<div class="num muted" style="font-size:13px;margin-top:4px">${esc(it.last)}</div>` : ''}</div>` : ''}${extra}
       <div class="sets"><div class="set" style="font-size:11px"><span></span><span class="lbl" style="text-align:center">${X.a}</span><span class="lbl" style="text-align:center">${X.b}</span><span></span><span></span></div>${sets}</div>
+      ${t === 'tm' ? (() => { const j = it.sets.findIndex(z => !z.ok); return j < 0 ? '' : `<button class="btn pri" data-act="holdgo" data-i="${i}" data-j="${j}">▶ Časovač: série ${j + 1} · ${it.sets[j].r || parseReps(it.plan).lo} s</button>`; })() : ''}
       <div class="row"><button class="btn sm ghost" data-act="addset" data-i="${i}">+ Série</button><button class="btn sm ghost" data-act="delset" data-i="${i}">− Série</button><button class="btn sm ghost" data-act="exnote" data-i="${i}">${it.mn ? 'Upravit poznámku' : 'Poznámka ke cviku'}</button><button class="btn sm ghost" data-act="howto" data-x="${it.x}">Jak na to</button></div></div>`;
   }).join('');
-  const awake = `<div class="chips">${'wakeLock' in navigator ? `<button class="chip" aria-pressed="${S.settings.keepAwake !== false}" data-act="awake">Displej zůstane zapnutý</button>` : ''}<button class="chip" aria-pressed="${S.settings.sound !== false}" data-act="sound">Zvuk na konci pauzy</button></div>`;
+  const awake = `<div class="chips">${'wakeLock' in navigator ? `<button class="chip" aria-pressed="${S.settings.keepAwake !== false}" data-act="awake">Displej zůstane zapnutý</button>` : ''}<button class="chip" aria-pressed="${S.settings.sound !== false}" data-act="sound">Zvuky (pauza a časovač)</button>${S.settings.sound !== false ? `<button class="chip" aria-pressed="${S.settings.sndLoud !== false}" data-act="sndloud">Pípat i v tichém režimu</button>` : ''}</div>`;
   return `<div class="top"><div><small>${esc(s.planName)}</small><h1>${esc(s.dayT)}</h1></div></div>${timer}${awake}
     <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><i style="width:${total ? done / total * 100 : 0}%"></i></div>${items}
     <div class="row"><button class="btn grow" data-act="sessadd">+ Přidat cvik</button></div>
