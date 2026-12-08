@@ -78,9 +78,12 @@ function warmupText(xid, w, place) {
    1) navigator.audioSession.type = 'playback' (iOS 16.4+) přepne zvuk aplikace na přehrávání médií, které tichý režim neztlumí,
    2) pípnutí se hraje přes <audio> s vygenerovaným WAV; Web Audio je jen záloha.
    iOS pustí zvuk až po klepnutí uživatele, proto se zvuky "odemknou" při prvním klepnutí v tréninku.
-   Přehrávání médií ale může na iPhonu pozastavit hudbu z jiné aplikace, proto jde vypnout (settings.sndLoud = false):
-   pak se pípá přes Web Audio v režimu 'ambient', které se s hudbou mixuje, ale v tichém režimu je ztlumené. */
-const sndLoud = () => S.settings.sndLoud !== false;
+   Přehrávání médií ale na iPhonu zastaví hudbu z jiné aplikace (Spotify apod.), proto je VÝCHOZÍ režim 'ambient':
+   pípá se přes Web Audio, které se s hudbou mixuje, ale v tichém režimu je ztlumené.
+   Hlasitý režim (settings.sndLoud = true) si uživatel zapíná sám. Obojí najednou iPhone neumožňuje. */
+const sndLoud = () => S.settings.sndLoud === true;
+/* hned při načtení: aplikace se hlásí jako "zvuky na pozadí", aby nepřerušila hudbu */
+try { if (typeof navigator !== 'undefined' && navigator.audioSession && !sndLoud()) navigator.audioSession.type = 'ambient'; } catch (e) {}
 let actx = null, sndReady = false;
 const SND = {};
 function wavUri(tones) {
