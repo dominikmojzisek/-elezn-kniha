@@ -170,4 +170,4 @@ js/events.js      události a start aplikace
 
 ## Časovač výdrže a zvuk (2026-12-06)
 - U cviků na čas je tlačítko „▶ Časovač“: 3 s příprava, odpočet cílového času, pípání na posledních 3 s, na konci se série sama zapíše a spustí se pauza. „Hotovo“ zapíše skutečně odcvičený čas.
-- Zvuk: pípá přes přehrávání médií, takže zní i v tichém režimu iPhonu (volba „Pípat i v tichém režimu“; vypnutá = mixuje se s hudbou, ale v tichém režimu mlčí). Pauza dopípá i na jiné záložce aplikace.
+- Zvuk: výchozí pípání se mixuje s hudbou z jiných aplikací, v tichém režimu iPhonu ale mlčí. Volba „Pípat i v tichém režimu (zastaví hudbu)“ pípá i v tichém režimu, iPhone ale přitom zastaví hudbu. Pauza dopípá i na jiné záložce aplikace.

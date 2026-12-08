@@ -2,7 +2,7 @@
    Všechny soubory aplikace se uloží při instalaci pod jednou verzí, takže se nikdy nemíchají staré a nové.
    Číslo verze se mění ručně při každé úpravě. Soubory aplikace se berou primárně ze sítě a z mezipaměti jen bez signálu,
    takže se stará verze nemůže zasekat. */
-const VERSION = 'v18-casovac-zvuk';
+const VERSION = 'v19-zvuk-hudba';
 const CACHE = 'zk-' + VERSION, FONTS = 'zk-fonts', IMGS = 'zk-img';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon.svg',
   'js/data.js', 'js/equipment.js', 'js/howto.js', 'js/storage.js', 'js/core.js', 'js/extras.js', 'js/types.js', 'js/views-home.js', 'js/views-plans.js',
